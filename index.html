@@ -506,18 +506,6 @@ tfoot td{color:var(--champ);font-weight:700;font-size:16px;border:0}
       <button type="button" class="eye-btn" id="tgEye" aria-label="Show">👁️</button>
      </div>
 
-     <div class="rx-box" id="rxBox" hidden>
-      <div class="rx-head">
-       <span id="rxLbl"></span>
-       <span class="lock-pill" id="rxState"></span>
-      </div>
-      <div class="eye-row">
-       <input class="rx-inp" id="cfgRxCode" maxlength="6" inputmode="numeric" autocomplete="off" placeholder="••••••">
-       <button type="button" class="b" id="rxVerifyBtn" style="width:auto;margin-top:0;padding:12px 16px"></button>
-      </div>
-      <div class="hint" id="rxHint"></div>
-     </div>
-
      <button type="button" class="b" id="tgSaveBtn"></button>
      <button type="button" class="b g" id="tgTest"></button>
      <div class="msg" id="tgMsg"></div>
@@ -858,19 +846,14 @@ function autoArchive(push=true){
 }
 
 function updateTgHeader(){
- const b=$("tgLockBtn"),ok=!!(sec.tgTok&&sec.rxVerified);
+ const b=$("tgLockBtn"),ok=!!(sec.tgTok&&sec.tgChat);
  if(tgOpen){b.textContent=t("lockBtn");b.className="lock-pill act"}
  else{b.textContent=ok?t("tgSet"):t("tgEmpty");b.className="lock-pill"+(ok?" on":"")}
- if($("rxState")){
-  $("rxState").textContent=ok?t("rxLinked"):t("rxWait");
-  $("rxState").className="lock-pill"+(ok?" on":"");
- }
- if($("rxBox"))$("rxBox").hidden=!(tgOpen&&sec.tgTok&&!sec.rxVerified);
 }
 function lockTg(){
  tgOpen=false;$("tgLockBox").hidden=false;$("tgBody").hidden=true;
  $("tgPin").value="";$("tgLockMsg").textContent="";
- $("cfgTgTok").value="";$("cfgTgTok").type="password";$("cfgRxCode").value="";$("tgMsg").textContent="";
+ $("cfgTgTok").value="";$("cfgTgTok").type="password";$("tgMsg").textContent="";
  $("tgOldPin").value="";$("tgNewPin").value="";$("tgPinMsg").textContent="";
  updateTgHeader();
 }
@@ -924,7 +907,7 @@ function ui(){
  $("cfgSave").textContent=t("save");$("syncNow").textContent=t("syncNow");$("cfgHint").textContent=t("cfgHint");
  $("tgCardTtl").textContent=t("tgCard");$("tgLockSub").textContent=t("tgLockSub");$("tgPin").placeholder=t("tgPinPh");$("tgUnlock").textContent=t("unlock");
  $("tgTokLbl").textContent=t("tgTok");$("cfgTgTok").placeholder=t("tgTokPh");
- $("rxLbl").textContent=t("rxLbl");$("rxHint").textContent=t("rxHint");$("rxVerifyBtn").textContent=t("rxVerify");
+ 
  $("tgSaveBtn").textContent=t("save");$("tgTest").textContent=t("tgTest");
  $("tgCodeTgl").textContent=t("tgCodeTgl");$("tgOldPin").placeholder=t("curPrivCode");$("tgNewPin").placeholder=t("newPrivCode");$("tgPinSave").textContent=t("save");
  $("privCardTtl").textContent=t("privTab");$("privLockSub").textContent=t("privLockSub");$("privPin").placeholder=t("tgPinPh");$("privUnlock").textContent=t("unlock");
@@ -1298,47 +1281,34 @@ $("tgUnlock").onclick=()=>{const p=$("tgPin").value.trim();
  if(p!==(sec.tgCode||"2030")){$("tgLockMsg").textContent=t("bad");$("tgLockMsg").className="msg e";$("tgPin").value="";shakeCard($("tgCard"));return}
  tgOpen=true;$("tgLockBox").hidden=true;$("tgBody").hidden=false;
  $("cfgTgTok").value=sec.tgTok||"";$("cfgTgTok").type="password";
- $("cfgRxCode").value="";
  $("tgPin").value="";$("tgLockMsg").textContent="";$("tgMsg").textContent="";updateTgHeader()};
 $("tgPin").onkeydown=e=>{if(e.key=="Enter")$("tgUnlock").click()};
 $("tgEye").onclick=()=>{if(!tgOpen)return;const inp=$("cfgTgTok");inp.type=inp.type==="password"?"text":"password"};
 
 $("tgSaveBtn").onclick=async()=>{
  if(!tgOpen)return;
- const tok=$("cfgTgTok").value.trim();
+ const tok=$("cfgTgTok").value.trim(),m=$("tgMsg");
+ localStorage.removeItem("tgChatAuto");
  if(!tok){
   sec.tgTok="";sec.tgChat="";sec.rxCode="";sec.rxVerified=false;
-  saveAll();updateTgHeader();$("tgMsg").textContent=t("saved");$("tgMsg").className="msg k";return;
+  saveAll();updateTgHeader();m.textContent=t("saved");m.className="msg k";return;
  }
  let valid=false;try{const r=await fetch("https://api.telegram.org/bot"+tok+"/getMe");valid=r.ok}catch(e){}
- if(!valid){$("tgMsg").textContent=t("tgErr");$("tgMsg").className="msg e";return}
+ if(!valid){m.textContent=t("tgErr");m.className="msg e";return}
  const cid=(tok===sec.tgTok&&sec.tgChat)?sec.tgChat:(await tgFindAnyChat(tok));
  if(!cid){
-  sec.tgTok=tok;sec.tgChat="";sec.rxVerified=false;saveAll();updateTgHeader();
-  $("tgMsg").textContent=t("tgStartFirst");$("tgMsg").className="msg e";return;
+  sec.tgTok=tok;sec.tgChat="";saveAll();updateTgHeader();
+  m.textContent=t("tgStartFirst");m.className="msg e";return;
  }
- const code=gen6();
- sec.tgTok=tok;sec.tgChat=cid;sec.rxCode=code;sec.rxVerified=false;
- saveAll();$("cfgRxCode").value="";updateTgHeader();
- const sent=await tgPostText(tok,cid,"🔐 "+(cfg.app||"Pointage")+"\nCode: "+code);
- $("tgMsg").textContent=sent?t("tgCodeSent"):t("tgErr");$("tgMsg").className="msg "+(sent?"k":"e");
- if(sent)setTimeout(()=>$("cfgRxCode").focus(),40);
+ sec.tgTok=tok;sec.tgChat=cid;sec.rxCode="";sec.rxVerified=true;
+ saveAll();updateTgHeader();
+ const ok=await tgPostText(tok,cid,(cfg.site?cfg.site+" | ":"")+"\u2705 "+(cfg.app||"Pointage")+" \u2014 Telegram OK");
+ m.textContent=(ok?t("tgSent"):t("tgErr"))+" (ID: "+cid+")";m.className="msg "+(ok?"k":"e");
 };
-$("rxVerifyBtn").onclick=async()=>{
- if(!tgOpen)return;
- const entered=$("cfgRxCode").value.trim();
- if(!/^\d{6}$/.test(entered)){$("tgMsg").textContent=t("exSix");$("tgMsg").className="msg e";shakeCard($("rxBox"));return}
- if(entered!==sec.rxCode){$("tgMsg").textContent=t("exBad");$("tgMsg").className="msg e";shakeCard($("rxBox"));return}
- sec.rxVerified=true;saveAll();$("cfgRxCode").value="";updateTgHeader();
- const ok=await tgSend((cfg.site?cfg.site+" | ":"")+"✅ "+cfg.app+" — Telegram OK",null);
- $("tgMsg").textContent=ok?t("tgSent"):t("saved");$("tgMsg").className="msg k";
-};
-$("cfgRxCode").onkeydown=e=>{if(e.key=="Enter")$("rxVerifyBtn").click()};
 $("tgTest").onclick=async()=>{
  if(!tgOpen)return;
  if(!sec.tgTok){$("tgMsg").textContent=t("tgErr");$("tgMsg").className="msg e";return}
- if(!sec.rxVerified){$("tgMsg").textContent=t("tgNeedMsg");$("tgMsg").className="msg e";return}
- const ok=await tgSend((cfg.site?cfg.site+" | ":"")+"✅ "+cfg.app+" — Telegram OK",null);
+ const ok=await tgSend((cfg.site?cfg.site+" | ":"")+"\u2705 "+cfg.app+" \u2014 Telegram OK",null);
  updateTgHeader();
  $("tgMsg").textContent=ok?t("tgSent"):t("tgErr");$("tgMsg").className="msg "+(ok?"k":"e");
 };
